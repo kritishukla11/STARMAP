@@ -70,6 +70,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--output-root", required=True)
     p.add_argument("--no-gzip", action="store_true")
 
+    from starmap.stages import manuscript_gistar
+
+    p = sub.add_parser("trn", help="Run the manuscript Gi*, LOWESS, and mutation-density workflow")
+    trn = p.add_subparsers(dest="trn_stage", required=True)
+    for command, configure in (
+        ("score", manuscript_gistar.configure_score_parser),
+        ("fit", manuscript_gistar.configure_fit_parser),
+        ("normalize", manuscript_gistar.configure_normalize_parser),
+    ):
+        configure(trn.add_parser(command))
+
     p = sub.add_parser("tahoe-confidence", help="Generate Tahoe empirical confidence file for one gene")
     p.add_argument("gene")
     p.add_argument("--sorted-logodds-csv", required=True)
@@ -110,6 +121,14 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "gistar":
         from starmap.stages.gistar import run_gistar_for_gene
         out = run_gistar_for_gene(args.gene, args.gsea_dir, args.position_cellline_csv, args.nmf_root, args.output_root, not args.no_gzip)
+    elif args.cmd == "trn":
+        runners = {
+            "score": manuscript_gistar.run_scoring,
+            "fit": manuscript_gistar.run_lowess,
+            "normalize": manuscript_gistar.run_normalization,
+        }
+        runners[args.trn_stage](args)
+        return 0
     elif args.cmd == "tahoe-confidence":
         from starmap.stages.tahoe import run_tahoe_confidence
         out = run_tahoe_confidence(args.gene, args.sorted_logodds_csv, args.perdrug_dir, args.output_dir, args.pvalue_cutoff)

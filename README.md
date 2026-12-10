@@ -1,6 +1,6 @@
 ![STARMAP](figures/starmaplogo.png)
 
-# STARMAP Pipeline: Structure-based Topological Analysis of Regulatory and Molecular Activity Patterns
+# STARMAP: Structural Transcriptomic Analysis of Residue-level Mutation-Associated Pathways
 
 Installable Python package for the STARMAP analysis workflow. Please note that some analyses from the paper are highly dependent on folder structure, and are included as legacy scripts for users to run and modify on their own.
 
@@ -39,7 +39,7 @@ For Longleaf, install inside your conda environment.
 ```text
 3D coordinates
   -> NMF flatmap and clusters
-  -> Gi* TRN scoring
+  -> Gi* TRN scoring, LOWESS size adjustment, and mutation-density normalization
   -> AlphaFold distance features
   -> CTRP sensitivity and cluster annotation
   -> MLP drug response models
@@ -252,7 +252,74 @@ Expected mapping columns:
 uniprot_id, gene
 ```
 
-### 6. Gi* TRN scoring
+### 6. Manuscript TRN scoring
+
+Install the scoring dependencies with `pip install -e ".[gistar]"`. The
+[manuscript pipeline](https://github.com/kritishukla11/STARMAP_paper/tree/main/pipeline/2_gi_star)
+maps cell-line ssGSEA scores onto the NMF flatmaps and calculates Gi* Z-scores.
+LOWESS fits each protein's maximum finite raw cluster score against
+`log10(protein_length)` using `frac=0.25` and `it=3`. Each raw residue or
+cluster score is multiplied by
+`(unique_protein_changes / protein_length) / expected_gi`. The maximum finite
+adjusted cluster score is written per protein–TRN pair as
+`mutation_density_score_max`. The manuscript cutoff `score > 0.077367082`
+applies to its dataset. The pipeline retains the full scores for analysis.
+
+Example `paths.yaml` for running all three stages from the project root:
+
+```yaml
+runs_dir: output/runs
+gistar_nmf_dir: output/nmf
+gistar_ccle_csv: data/ccle_gene_position_cellline.csv
+gistar_out_dir: output/gistar
+fit_source_label_dir: output/gistar/star_true
+fit_gene_list: output/gistar/gene_list.tsv
+fit_nmf_dir: output/nmf
+fit_out_dir: output/lowess
+fit_frac: 0.25
+fit_it: 3
+gistar_norm_size_adjustments_csv: output/lowess/protein_size_adjustments.csv
+gistar_norm_lowess_curve_csv: output/lowess/lowess_size_curve.csv
+gistar_norm_mutation_counts_csv: data/mutation_counts.csv
+gistar_norm_out_dir: output/normalized
+write_protected_roots: [data]
+```
+
+Example `gistar.yaml`:
+
+```yaml
+statistic:
+  star: true
+  transform: R
+output:
+  label: star_true
+  emit_legacy_scores_csv: true
+```
+
+The scoring stage expects `readout_matrix.parquet` and
+`readout_excluded.parquet` in `gistar_out_dir`. The matrix contains one row
+per cell line and one numeric column per TRN. Its index must match
+`Tumor_Sample_Barcode` in the mutation CSV after leading and trailing
+whitespace is removed. The mutation CSV also needs `gene` and `position`.
+The mutation-count CSV needs `gene` and `unique_protein_changes`.
+
+```bash
+starmap trn score --config paths.yaml --params gistar.yaml --write-gene-list
+starmap trn score --config paths.yaml --params gistar.yaml --task-index 0 --chunk-size 100
+# Repeat score for every remaining chunk before fitting.
+starmap trn fit --config paths.yaml --fit
+
+normalize=(--config paths.yaml --source-label star_true --out-label star_true_normalized --n-tasks 1)
+starmap trn normalize "${normalize[@]}" --prepare
+starmap trn normalize "${normalize[@]}" --task-index 0
+starmap trn normalize "${normalize[@]}" --collect
+```
+
+For a parallel normalization run, set `--n-tasks` when preparing and run
+every task index before collecting. Normalized scores and residue tables are
+written to the `scores/` and `residue/` subdirectories of the output label.
+
+#### Single-gene raw Gi scoring
 
 ```bash
 starmap gistar TP53 \

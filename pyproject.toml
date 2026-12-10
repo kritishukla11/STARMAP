@@ -19,14 +19,15 @@ dependencies = [
   "biopython",
   "requests",
   "pyarrow",
+  "PyYAML",
 ]
 
 [project.optional-dependencies]
 ml = ["torch", "skorch"]
-gistar = ["geopandas", "shapely", "libpysal", "esda"]
+gistar = ["geopandas", "shapely", "libpysal", "esda", "statsmodels"]
 perturbseq = ["scanpy", "gseapy"]
 plot = ["matplotlib", "seaborn"]
-all = ["torch", "skorch", "geopandas", "shapely", "libpysal", "esda", "scanpy", "gseapy", "matplotlib", "seaborn"]
+all = ["torch", "skorch", "geopandas", "shapely", "libpysal", "esda", "statsmodels", "scanpy", "gseapy", "matplotlib", "seaborn"]
 
 [project.scripts]
 starmap = "starmap.cli:main"
